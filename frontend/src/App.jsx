@@ -1,23 +1,73 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import SignupView from "./components/SignupView";
 import BiometricVerification from "./components/BiometricVerification";
 import DeckView from "./components/DeckView";
 import VaultView from "./components/VaultView";
 import ChatView from "./components/ChatView";
 import ProfileView from "./components/ProfileView";
+import {
+  getCachedLocation,
+  getDefaultFallbackLocation,
+  refreshLocationOnOpenOrMovement,
+} from "./services/locationService";
 
 export default function App() {
   // Primary flow starts directly on Figma Face Verification: 'verification'
   const [activeTab, setActiveTab] = useState("verification");
   const [activeChatUser, setActiveChatUser] = useState("Alex Johnson");
+
+  // Hydrate last known truncated coordinates synchronously so distances render immediately on launch
+  const [userLocation, setUserLocation] = useState(
+    () => getCachedLocation() || getDefaultFallbackLocation()
+  );
+
   const [user, setUser] = useState({
+    id: "user_maya",
     name: "Maya",
     age: "23",
-    location: "Bhubaneswar · 3km away",
+    city: "Bhubaneswar",
     bio: "Exploring brutalist architecture & mid-century design.",
     isVerified: true,
+    maxDistanceKm: 25,
+    incognito: false,
     avatar: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=800&q=80"
   });
+
+  // Capture coarse location once on app open and on foreground resume (>1 km movement only)
+  useEffect(() => {
+    let active = true;
+    let lastCheckMs = 0;
+
+    const runLocationRefresh = async () => {
+      const now = Date.now();
+      if (now - lastCheckMs < 30000) return;
+      lastCheckMs = now;
+
+      const { location } = await refreshLocationOnOpenOrMovement({
+        userId: user.id,
+        thresholdKm: 1.0,
+        syncServer: true,
+      });
+
+      if (active && location) {
+        setUserLocation(location);
+      }
+    };
+
+    runLocationRefresh();
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        runLocationRefresh();
+      }
+    };
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () => {
+      active = false;
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
+  }, [user.id]);
 
   const handleSignupComplete = (newUser) => {
     setUser((prev) => ({ ...prev, ...newUser, isVerified: false }));
@@ -34,6 +84,24 @@ export default function App() {
   const handleOpenChat = (userName) => {
     setActiveChatUser(userName || "Alex Johnson");
     setActiveTab("chat");
+  };
+
+  const handleUpdatePreferences = (updates) => {
+    setUser((prev) => ({ ...prev, ...updates }));
+    const payload = {};
+    if (updates.maxDistanceKm !== undefined) {
+      payload.max_distance_km = updates.maxDistanceKm;
+    }
+    if (updates.incognito !== undefined) {
+      payload.incognito = updates.incognito;
+    }
+    if (Object.keys(payload).length > 0) {
+      fetch(`/api/users/${encodeURIComponent(user.id)}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      }).catch(() => {});
+    }
   };
 
   return (
@@ -70,7 +138,11 @@ export default function App() {
         )}
 
         {activeTab === "deck" && (
-          <DeckView user={user} onNavigate={setActiveTab} />
+          <DeckView
+            user={user}
+            userLocation={userLocation}
+            onNavigate={setActiveTab}
+          />
         )}
 
         {activeTab === "vault" && (
@@ -88,6 +160,7 @@ export default function App() {
         {activeTab === "profile" && (
           <ProfileView
             user={user}
+            onUpdatePreferences={handleUpdatePreferences}
             onNavigateToVerification={() => setActiveTab("verification")}
             onNavigate={setActiveTab}
           />

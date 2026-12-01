@@ -40,3 +40,6 @@ Thumbs.db
 
 # Local Agent & Secret Configs
 .agents/
+
+# Local SQLite database
+backend/data/

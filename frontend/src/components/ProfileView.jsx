@@ -1,13 +1,29 @@
 import React, { useState } from "react";
 import BottomDock from "./BottomDock";
 
-export default function ProfileView({ user, onNavigateToVerification, onNavigate }) {
-  const [incognito, setIncognito] = useState(false);
+export default function ProfileView({
+  user,
+  onUpdatePreferences,
+  onNavigateToVerification,
+  onNavigate
+}) {
+  const [incognito, setIncognito] = useState(Boolean(user?.incognito));
   const [expandDistance, setExpandDistance] = useState(true);
   const [expandAge, setExpandAge] = useState(false);
-  const [distance, setDistance] = useState(25);
+  const [distance, setDistance] = useState(user?.maxDistanceKm ?? 25);
   const [minAge, setMinAge] = useState(21);
   const [maxAge, setMaxAge] = useState(26);
+
+  const handleToggleIncognito = () => {
+    const next = !incognito;
+    setIncognito(next);
+    onUpdatePreferences?.({ incognito: next });
+  };
+
+  const handleDistanceChange = (nextKm) => {
+    setDistance(nextKm);
+    onUpdatePreferences?.({ maxDistanceKm: nextKm });
+  };
 
   return (
     <div
@@ -249,7 +265,7 @@ export default function ProfileView({ user, onNavigateToVerification, onNavigate
           </div>
 
           <div
-            onClick={() => setIncognito(!incognito)}
+            onClick={handleToggleIncognito}
             style={{
               width: "44px",
               height: "24px",
@@ -283,7 +299,7 @@ export default function ProfileView({ user, onNavigateToVerification, onNavigate
               MAX DISTANCE
             </span>
             <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-              <span style={{ fontSize: "12px", color: "#8E8E93" }}>{distance} miles</span>
+              <span style={{ fontSize: "12px", color: "#8E8E93" }}>{distance} km</span>
               <img src="/figma/swap_distance.svg" alt="swap" style={{ width: "14px", height: "13px" }} />
             </div>
           </div>
@@ -293,7 +309,7 @@ export default function ProfileView({ user, onNavigateToVerification, onNavigate
             min="5"
             max="100"
             value={distance}
-            onChange={(e) => setDistance(Number(e.target.value))}
+            onChange={(e) => handleDistanceChange(Number(e.target.value))}
             style={{
               width: "100%",
               accentColor: "#5E5CE6",
